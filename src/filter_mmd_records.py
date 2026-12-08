@@ -67,6 +67,7 @@ def parse_arguments():
     parser.add_argument("-m","--nysmac",help="Checks bounding box for NySMAC.", action='store_true')
     parser.add_argument("-t","--tone",help="Checks bounding box for TONE.", action='store_true')
     parser.add_argument("-z","--polarin",help="Checks project affiliation and adds POLARIN collection.", action='store_true')
+    parser.add_argument('-sp','--sproj',help="Check SIOS projects and add corresponding collection", action='store_true')
     parser.add_argument('-r','--sources',dest='sources',help='Comma separated list of sources (in config) to harvest',required=False)
     parser.add_argument('-e','--enrich',dest='enrich',help='enrich MMD based on yml file',required=False)
 
@@ -96,20 +97,29 @@ class LocalCheckMMD():
 
     def check_project(self,elements,root):
         projmatch = False
+        tmp_matchedcoll = []
 
         if isinstance(self.project,list):
             for proj in self.project:
-                self.logger('Project %s',proj)
+                self.logger.info('Project %s',proj)
                 if any(proj in mystring.text for mystring in elements):
                     projmatch = True
+                    if isinstance(self.coll, list):
+                        for project, collection in zip(self.project, self.coll):
+                            if proj == project and collection not in tmp_matchedcoll:
+                                tmp_matchedcoll.append(collection)
         else:
             for el in elements:
                 if self.project in el.text:
                     projmatch = True
+                    if isinstance(self.coll, str) and self.coll not in tmp_matchedcoll:
+                        tmp_matchedcoll.append(self.coll)
 
         if projmatch:
+            self.coll = tmp_matchedcoll
             return True
         else:
+            self.coll = []
             return False
 
 
@@ -316,8 +326,8 @@ class LocalCheckMMD():
     def check_mmd(self):
         mymatch = False
         mmd_file = self.mmd_file
-        tmpcoll = []
-        tmpcoll.append(self.coll)
+        #tmpcoll = []
+        #tmpcoll.append(self.coll)
         tree = ET.ElementTree(file=mmd_file)
         root = tree.getroot()
         mynsmap = {'mmd':'http://www.met.no/schema/mmd'}
@@ -441,6 +451,8 @@ class LocalCheckMMD():
             setInactive == False and cnvDateTime == False):
             return mymatch
 
+        tmpcoll = self.coll if isinstance(self.coll, list) else [self.coll]
+
         # Check if the collection is already added, and add if not
         if mymatch:
             for item in tmpcoll:
@@ -531,11 +543,15 @@ def main(argv):
         #bounding = [90.,50.,50.,45.]   # ADDED 
         project = "TONe"                # Filled in
         collection ="TONE"
+    elif args.sproj:
+        # this handles all SIOS related projects and the list can be extended ensuring the match of the lists
+        project = ["SIOS Core Data", "SESS 2018", "SESS 2019", "SESS 2020", "SESS 2022", "SESS 2023", "SESS 2024", "SESS 2025", "SESS 2026"]
+        collection = ["SIOSCD", "SESS2018", "SESS2019", "SESS2020", "SESS2022", "SESS2023", "SESS2024", "SESS2025", "SESS2026"]
 
     # Define collections to add
     if args.collection:
         collection = args.collection.split(',')
-    elif ((not args.sios) and (not args.gcw) and (not args.cryoclim) and (not args.nmap) and (not args.aen) and (not args.infranor) and (not args.tone) and (not args.nysmac) and (not args.polarin)):
+    elif ((not args.sios) and (not args.gcw) and (not args.cryoclim) and (not args.nmap) and (not args.aen) and (not args.infranor) and (not args.tone) and (not args.nysmac) and (not args.polarin) and (not args.sproj)):
         collection = None
 
     # Read config file
