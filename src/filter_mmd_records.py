@@ -346,47 +346,47 @@ class LocalCheckMMD():
                 self.logger.warning("%s didn't contain information on the data centre.", self.mmd_file)
         if not setInactive:
             # Check for empty or incomplete bounding box
-            # Add check for multiple bounding box
-            elements = tree.findall("mmd:geographic_extent",
-                    namespaces=mynsmap)
+            # Add check for multiple bounding box -> use rectangle ans geographic_extent can be multiple if
+            # polygon is provided.
+            elements = tree.findall("mmd:geographic_extent/mmd:rectangle", namespaces=mynsmap)
             if len(elements) != 1:
                 self.logger.warning("Error in bounding box (too few or too many)...")
                 setInactive = True
-            bboxfields = ['mmd:north','mmd:east','mmd:south','mmd:west']
-            if tree.find('mmd:geographic_extent/mmd:rectangle',namespaces=root.nsmap) is not None:
-                for myel in elements:
-                    for myfield in bboxfields:
-                        if myel.find('mmd:rectangle/'+myfield,
-                                namespaces=root.nsmap) is not None:
-                            myvalue = myel.find('mmd:rectangle/'+myfield,
-                                    namespaces=root.nsmap).text
-                            if myvalue == None or myvalue.isspace():
-                                setInactive = True
             else:
-                self.logger.warning("No bounding box found in data.")
-                setInactive = True
-            # Check for multiple temporal periods
-            # This should be removed as this is supported by the MMD
-            # specification, but not supproted by the SolR ingestion.
+                bboxfields = ['mmd:north','mmd:east','mmd:south','mmd:west']
+                if tree.find('mmd:geographic_extent/mmd:rectangle',namespaces=root.nsmap) is not None:
+                    for myel in elements:
+                        for myfield in bboxfields:
+                            if myel.find(myfield, namespaces=root.nsmap) is not None:
+                                myvalue = myel.find(myfield, namespaces=root.nsmap).text
+                                if myvalue == None or myvalue.isspace():
+                                    setInactive = True
+                else:
+                    self.logger.warning("No bounding box found in data.")
+                    setInactive = True
+            # Check for temporal elements. Multiple is supported.
             elements = tree.findall("mmd:temporal_extent",
                     namespaces=mynsmap)
-            if len(elements) != 1:
-                self.logger.warning("Too few or too many temporal extent elements...")
+            if not elements:
+                self.logger.warning("No <mmd:temporal_extent> elements found...")
                 setInactive = True
             # Check DateTime strings (to be removed later)
-            if not setInactive:
-                for item in elements[0].iterdescendants():
+            else:
+                for temporal_extent in elements:
                     #print type(item), item.tag, item.text
-                    if item.text == None:
+                    #set inactive only if start_date is missing or empty
+                    start_date = temporal_extent.find("mmd:start_date", namespaces=mynsmap)
+                    if start_date is None or not start_date.text:
+                        self.logger.warning("<mmd:start_date> is missing or empty within a <mmd:temporal_extent>...")
                         setInactive = True
-                        continue
-                    if re.match('\d{4}-\d{2}-\d{2}Z', item.text):
-                        #item.text = parse(item.text).date().strftime("%Y-%m-%d")
-                        item.text = item.text[:-1]
-                        cnvDateTime = True
-                    elif re.match('\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}', item.text):
-                        item.text = parse(item.text).date().strftime("%Y-%m-%d")
-                        cnvDateTime = True
+                    else:
+                        # Normalize valid date format if needed
+                        if re.match(r'\d{4}-\d{2}-\d{2}Z', start_date.text):
+                            start_date.text = start_date.text[:-1]  # Remove 'Z'
+                            cnvDateTime = True
+                        elif re.match(r'\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}', start_date.text):
+                            start_date.text = parse(start_date.text).date().strftime("%Y-%m-%d")
+                            cnvDateTime = True
 
         if setInactive:
             myelement = tree.find("mmd:metadata_status",
